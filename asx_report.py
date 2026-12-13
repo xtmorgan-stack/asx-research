@@ -77,6 +77,27 @@ def table(df, cols):
     return d.to_markdown(index=False)
 
 
+def write_extras(md_path, mine, watch, cand):
+    """HTML version (for email attachment) and a clean plain-text summary (email body)."""
+    import markdown
+    css = ("<style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:1000px;margin:24px auto;color:#222}"
+           "table{border-collapse:collapse;font-size:13px;margin:8px 0 20px}th,td{border:1px solid #ddd;padding:5px 9px;text-align:right}"
+           "th{background:#f3f4f6}td:first-child,td:nth-child(2),th:first-child,th:nth-child(2){text-align:left}"
+           "blockquote{color:#666;border-left:3px solid #ccc;margin-left:0;padding-left:12px}</style>")
+    html = markdown.markdown(md_path.read_text(), extensions=["tables"])
+    md_path.with_suffix(".html").write_text(f"<html><head><meta charset='utf-8'>{css}</head><body>{html}</body></html>")
+
+    def lines(df):
+        return [f"  {r.ticker:<5} ${r.price:>7.2f}  1w {r['1w %']:+5.1f}%  {r['off 52w high %']:4.0f}% off high  quality {int(r['quality (0-4)']) if pd.notna(r['quality (0-4)']) else '-'}/4"
+                for _, r in df.iterrows()]
+    body = ["ASX weekly research (full report attached as HTML - open it for the tables)", "",
+            "YOUR HOLDINGS - biggest 1-week moves"]
+    body += lines(pd.concat([mine.head(3), mine.tail(3)]).drop_duplicates("ticker")) + ["",
+            "HOLDINGS PASSING QUALITY + CHEAP"] + (lines(watch) or ["  none"]) + ["",
+            "NOT HELD, PASSING QUALITY + CHEAP (research, not advice)"] + (lines(cand) or ["  none"])
+    md_path.with_suffix(".txt").write_text("\n".join(body) + "\n")
+
+
 def main():
     holdings, universe = load("holdings.csv"), load("universe.csv")
     rows = {}
@@ -109,8 +130,14 @@ def main():
            "## Rules used",
            f"Quality points: ROE >= {MIN_ROE:.0%}, net margin >= {MIN_PROFIT_MARGIN:.0%}, positive free cash flow, debt/equity <= {MAX_DEBT_TO_EQUITY}%. "
            "ETFs get price metrics only. Passing the screen means 'worth researching', not 'buy'.", ""]
+    try:
+        import paper
+        out += paper.report_md(df)
+    except Exception as e:
+        print(f"  paper portfolio section skipped: {e}")
     path = HERE / "reports" / f"{today}.md"
     path.write_text("\n".join(out))
+    write_extras(path, mine, watch, cand)
     print(f"Wrote {path}")
 
 

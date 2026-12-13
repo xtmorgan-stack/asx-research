@@ -1,5 +1,12 @@
+# Personal data - NEVER commit
 holdings.csv
 .env
-__pycache__/
+reports/
+paper/ledger.json
+paper/ledger_*.json
+
+# Python / macOS
 .venv/
+__pycache__/
+*.pyc
 .DS_Store
